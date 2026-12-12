@@ -1,0 +1,19 @@
+# Bring your own ROM: put your dump in rom/. Nothing taken from it is committed.
+/rom/*
+!/rom/.gitkeep
+*.bin
+*.gen
+*.smd
+
+# Written by `generate` from the dump. Edits in these folders are not in git.
+/data/
+/gfx/
+/pal/
+/spr/
+/tilemaps/
+/audio/
+/text/
+/src/z80/
+
+/build/
+__pycache__/

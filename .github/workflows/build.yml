@@ -1,0 +1,65 @@
+# Public job: no ROM, so it checks the project file and the inputs, never a match.
+# Match job: on every push, or started by hand; not on pull requests, which get no
+# secrets when they come from a fork. The secret TARGET_ROM_URL is an address the runner
+# can download your own dump from (a secret holds at most 48 KB, less than the
+# dump itself). project.yaml pins its size and SHA-1; any other image is refused.
+# Nothing is uploaded: the dump and the built image stay on the runner.
+
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rom-free:
+    name: Project file and inputs (no ROM)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r requirements.txt
+      - name: The tools compile
+        run: python -m compileall -q tools
+      - name: Emulator inputs match the scenarios
+        run: python -m tools.project.cli inputs --check .
+
+  match:
+    name: Byte match (own dump)
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r requirements.txt
+      - name: Fetch the dump
+        env:
+          ROM_URL: ${{ secrets.TARGET_ROM_URL }}
+        run: |
+          test -n "$ROM_URL" || { echo "set the secret TARGET_ROM_URL"; exit 1; }
+          curl -fsSL "$ROM_URL" -o rom/altered-beast.bin
+      - name: Write the binaries from the dump
+        run: python -m tools.project.cli generate . rom/altered-beast.bin
+      - name: Facts and map
+        run: |
+          python -m tools.project.cli check . rom/altered-beast.bin
+          python -m tools.project.cli recon --check . rom/altered-beast.bin
+      - name: Byte match and negative test
+        run: python -m tools.project.cli build . rom/altered-beast.bin --negative
+      - name: Moved data still plays the same
+        run: python -m tools.project.cli shift . rom/altered-beast.bin --at 0xA742:2 --at 0x24000:2
+      - name: Remove the dump
+        if: always()
+        run: rm -f rom/altered-beast.bin
